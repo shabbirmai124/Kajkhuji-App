@@ -1,0 +1,4 @@
+# KajKhuji Pure Kotlin Android Rules (Mirrors PROJECT_RULES.md)
+# Strictly 100% Pure Kotlin Android App (:shared + :androidApp) — NO web/JS/React/Java source files.
+# Zero TODOs, zero EncryptedSharedPreferences, use Google Tink + Android Keystore + DataStore + SQLCipher Room.
+# Verify all edits with ./gradlew :shared:jvmTest :androidApp:compileDebugKotlin :androidApp:testDebugUnitTest

@@ -1,0 +1,23 @@
+# Gradle & IDE
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+
+# Secrets & Certificates
+.env
+*.jks
+*.keystore
+*.p12
+*.pem
+google-services.json
+firebase-adminsdk*.json
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
+*.hprof
+hs_err_pid*
