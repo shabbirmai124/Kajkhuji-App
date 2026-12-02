@@ -108,6 +108,10 @@ service cloud.firestore {
              (!('cvFileName' in data) || data.cvFileName == null || (data.cvFileName is string && data.cvFileName.size() <= 160)) &&
              data.completenessPercent is int && data.completenessPercent >= 0 && data.completenessPercent <= 100 &&
              data.discoverable is bool &&
+             (!('headlineEn' in data) || data.headlineEn == null || (data.headlineEn is string && data.headlineEn.size() <= 140)) &&
+             (!('headlineBn' in data) || data.headlineBn == null || (data.headlineBn is string && data.headlineBn.size() <= 140)) &&
+             (!('currentCompany' in data) || data.currentCompany == null || (data.currentCompany is string && data.currentCompany.size() <= 120)) &&
+             (!('openToWork' in data) || data.openToWork is bool) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -291,6 +295,64 @@ service cloud.firestore {
              isValidTimestamp(data.createdAt);
     }
 
+    function isValidPublicProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullNameEn is string && data.fullNameEn.size() >= 1 && data.fullNameEn.size() <= 120 &&
+             (!('fullNameBn' in data) || data.fullNameBn == null || (data.fullNameBn is string && data.fullNameBn.size() <= 120)) &&
+             data.headlineEn is string && data.headlineEn.size() >= 1 && data.headlineEn.size() <= 140 &&
+             (!('headlineBn' in data) || data.headlineBn == null || (data.headlineBn is string && data.headlineBn.size() <= 140)) &&
+             (!('currentCompany' in data) || data.currentCompany == null || (data.currentCompany is string && data.currentCompany.size() <= 120)) &&
+             data.division is string && data.division.size() <= 60 &&
+             data.district is string && data.district.size() <= 60 &&
+             data.thanaArea is string && data.thanaArea.size() <= 80 &&
+             data.highestEducation is string && data.highestEducation.size() <= 40 &&
+             data.totalExperienceMonths is int && data.totalExperienceMonths >= 0 && data.totalExperienceMonths <= 600 &&
+             data.skills is list && data.skills.size() <= 25 &&
+             data.badgeTitles is list && data.badgeTitles.size() <= 10 &&
+             data.openToWork is bool &&
+             data.endorsementCount is int && data.endorsementCount >= 0 && data.endorsementCount <= 100000 &&
+             data.verifiedMember is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCareerPost(data) {
+      return data.authorUserId is string && data.authorUserId.size() >= 1 && data.authorUserId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+             data.authorHeadline is string && data.authorHeadline.size() <= 140 &&
+             data.authorRole in ['SEEKER', 'EMPLOYER', 'SUPER_ADMIN'] &&
+             data.authorVerified is bool &&
+             data.postType in ['HIRING', 'CAREER_TIP', 'INTERVIEW_PREP', 'ACHIEVEMENT', 'MARKET_INSIGHT'] &&
+             data.bodyEn is string && data.bodyEn.size() >= 5 && data.bodyEn.size() <= 3000 &&
+             (!('bodyBn' in data) || data.bodyBn == null || (data.bodyBn is string && data.bodyBn.size() <= 3000)) &&
+             data.tags is list && data.tags.size() <= 6 &&
+             (!('linkedJobId' in data) || data.linkedJobId == null || (data.linkedJobId is string && data.linkedJobId.size() <= 128)) &&
+             data.likedByUserIds is list && data.likedByUserIds.size() <= 500 &&
+             data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 100000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPostComment(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.authorUserId is string && data.authorUserId.size() >= 1 && data.authorUserId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+             data.authorHeadline is string && data.authorHeadline.size() <= 140 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidNetworkConnection(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.targetType in ['PERSON', 'COMPANY'] &&
+             data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 160 &&
+             data.targetSubtitle is string && data.targetSubtitle.size() <= 160 &&
+             data.targetLocation is string && data.targetLocation.size() <= 120 &&
+             data.status in ['CONNECTED', 'FOLLOWING'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
     // --- Collection Rules ---
 
     match /admins/{adminUid} {
@@ -377,14 +439,14 @@ service cloud.firestore {
                          isValidSeekerProfile(incoming()) &&
                          incoming().userId == userId &&
                          incoming().keys().hasAll(['userId', 'fullNameEn', 'profileMode', 'division', 'district', 'thanaArea', 'highestEducation', 'totalExperienceMonths', 'expectedSalaryMinBdt', 'skills', 'completenessPercent', 'discoverable', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'fullNameEn', 'fullNameBn', 'profileMode', 'division', 'district', 'thanaArea', 'highestEducation', 'institutionName', 'cgpaOrGrade', 'totalExperienceMonths', 'expectedSalaryMinBdt', 'skills', 'portfolioUrl', 'cvSummaryText', 'cvFileName', 'completenessPercent', 'discoverable', 'createdAt', 'updatedAt']);
+                         incoming().keys().hasOnly(['userId', 'fullNameEn', 'fullNameBn', 'headlineEn', 'headlineBn', 'currentCompany', 'openToWork', 'profileMode', 'division', 'district', 'thanaArea', 'highestEducation', 'institutionName', 'cgpaOrGrade', 'totalExperienceMonths', 'expectedSalaryMinBdt', 'skills', 'portfolioUrl', 'cvSummaryText', 'cvFileName', 'completenessPercent', 'discoverable', 'createdAt', 'updatedAt']);
         allow update: if isSignedIn() &&
                          isValidId(docId) &&
                          isOwner(userId) &&
                          isValidSeekerProfile(incoming()) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['fullNameEn', 'fullNameBn', 'profileMode', 'division', 'district', 'thanaArea', 'highestEducation', 'institutionName', 'cgpaOrGrade', 'totalExperienceMonths', 'expectedSalaryMinBdt', 'skills', 'portfolioUrl', 'cvSummaryText', 'cvFileName', 'completenessPercent', 'discoverable', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['fullNameEn', 'fullNameBn', 'headlineEn', 'headlineBn', 'currentCompany', 'openToWork', 'profileMode', 'division', 'district', 'thanaArea', 'highestEducation', 'institutionName', 'cgpaOrGrade', 'totalExperienceMonths', 'expectedSalaryMinBdt', 'skills', 'portfolioUrl', 'cvSummaryText', 'cvFileName', 'completenessPercent', 'discoverable', 'updatedAt']);
         allow delete: if false;
       }
 
@@ -428,6 +490,21 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['label', 'keyword', 'district', 'thanaArea', 'category', 'minSalaryBdt', 'fresherOnly', 'updatedAt']);
         allow delete: if isValidId(alertId) && isOwner(userId);
+      }
+
+      // LinkedIn-style peer connections & followed companies
+      match /connections/{targetId} {
+        allow get: if isValidId(targetId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isSignedIn() &&
+                         isValidId(targetId) &&
+                         isOwner(userId) &&
+                         isValidNetworkConnection(incoming()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'targetId', 'targetType', 'targetName', 'targetSubtitle', 'targetLocation', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'targetId', 'targetType', 'targetName', 'targetSubtitle', 'targetLocation', 'status', 'createdAt']);
+        allow update: if false;
+        allow delete: if isValidId(targetId) && isOwner(userId);
       }
     }
 
@@ -667,6 +744,72 @@ service cloud.firestore {
                        incoming().keys().hasAll(['actorUserId', 'actorRole', 'action', 'targetId', 'summary', 'createdAt']) &&
                        incoming().keys().hasOnly(['actorUserId', 'actorRole', 'action', 'targetId', 'summary', 'createdAt']);
       allow update, delete: if false;
+    }
+
+    // --- LinkedIn-Style Public Professional Directory (ZERO PII) ---
+    match /public_profiles/{profileUserId} {
+      allow get: if isSignedIn() && isValidId(profileUserId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(profileUserId) &&
+                       isValidPublicProfile(incoming()) &&
+                       (isOwner(profileUserId) || isAdmin()) &&
+                       (incoming().userId == profileUserId) &&
+                       incoming().keys().hasAll(['userId', 'fullNameEn', 'headlineEn', 'division', 'district', 'thanaArea', 'highestEducation', 'totalExperienceMonths', 'skills', 'badgeTitles', 'openToWork', 'endorsementCount', 'verifiedMember', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullNameEn', 'fullNameBn', 'headlineEn', 'headlineBn', 'currentCompany', 'division', 'district', 'thanaArea', 'highestEducation', 'totalExperienceMonths', 'skills', 'badgeTitles', 'openToWork', 'endorsementCount', 'verifiedMember', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() &&
+                       isValidId(profileUserId) &&
+                       isValidPublicProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         ((isOwner(profileUserId) || isAdmin()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullNameEn', 'fullNameBn', 'headlineEn', 'headlineBn', 'currentCompany', 'division', 'district', 'thanaArea', 'highestEducation', 'totalExperienceMonths', 'skills', 'badgeTitles', 'openToWork', 'verifiedMember', 'updatedAt'])) ||
+                         // Peer skill endorsement (+1 only)
+                         (request.auth.uid != profileUserId &&
+                          incoming().endorsementCount == existing().endorsementCount + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['endorsementCount', 'updatedAt']))
+                       );
+      allow delete: if isValidId(profileUserId) && (isOwner(profileUserId) || isAdmin());
+    }
+
+    // --- LinkedIn-Style Career Feed Posts & Comments ---
+    match /career_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidCareerPost(incoming()) &&
+                       (incoming().authorUserId == request.auth.uid || isAdmin()) &&
+                       incoming().commentCount == 0 &&
+                       incoming().keys().hasAll(['authorUserId', 'authorName', 'authorHeadline', 'authorRole', 'authorVerified', 'postType', 'bodyEn', 'tags', 'likedByUserIds', 'commentCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorUserId', 'authorName', 'authorHeadline', 'authorRole', 'authorVerified', 'postType', 'bodyEn', 'bodyBn', 'tags', 'linkedJobId', 'likedByUserIds', 'commentCount', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidCareerPost(incoming()) &&
+                       incoming().authorUserId == existing().authorUserId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Author or Admin content edit
+                         ((existing().authorUserId == request.auth.uid || isAdmin()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['bodyEn', 'bodyBn', 'tags', 'postType', 'updatedAt'])) ||
+                         // Signed-in community engagement (Like/Celebrate or comment count)
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likedByUserIds', 'commentCount', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorUserId == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(commentId);
+        allow list: if isSignedIn();
+        allow create: if isSignedIn() &&
+                         isValidId(commentId) &&
+                         isValidPostComment(incoming()) &&
+                         incoming().postId == postId &&
+                         incoming().authorUserId == request.auth.uid &&
+                         exists(/databases/$(database)/documents/career_posts/$(postId)) &&
+                         incoming().keys().hasAll(['postId', 'authorUserId', 'authorName', 'authorHeadline', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorUserId', 'authorName', 'authorHeadline', 'text', 'createdAt']);
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(commentId) && (existing().authorUserId == request.auth.uid || isAdmin());
+      }
     }
   }
 }

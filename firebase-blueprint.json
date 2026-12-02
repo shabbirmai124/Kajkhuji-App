@@ -313,6 +313,84 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorUserId", "actorRole", "action", "targetId", "summary", "createdAt"]
+    },
+    "PublicProfessionalProfile": {
+      "title": "PublicProfessionalProfile",
+      "description": "Zero-PII LinkedIn-style public professional directory card",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullNameEn": { "type": "string" },
+        "fullNameBn": { "type": "string" },
+        "headlineEn": { "type": "string" },
+        "headlineBn": { "type": "string" },
+        "currentCompany": { "type": "string" },
+        "division": { "type": "string" },
+        "district": { "type": "string" },
+        "thanaArea": { "type": "string" },
+        "highestEducation": { "type": "string" },
+        "totalExperienceMonths": { "type": "integer" },
+        "skills": { "type": "array" },
+        "badgeTitles": { "type": "array" },
+        "openToWork": { "type": "boolean" },
+        "endorsementCount": { "type": "integer" },
+        "verifiedMember": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullNameEn", "headlineEn", "division", "district", "thanaArea", "highestEducation", "totalExperienceMonths", "skills", "badgeTitles", "openToWork", "endorsementCount", "verifiedMember", "createdAt", "updatedAt"]
+    },
+    "CareerPost": {
+      "title": "CareerPost",
+      "description": "LinkedIn-style community career post, hiring update, or interview insight",
+      "type": "object",
+      "properties": {
+        "authorUserId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHeadline": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "authorVerified": { "type": "boolean" },
+        "postType": { "type": "string", "enum": ["HIRING", "CAREER_TIP", "INTERVIEW_PREP", "ACHIEVEMENT", "MARKET_INSIGHT"] },
+        "bodyEn": { "type": "string" },
+        "bodyBn": { "type": "string" },
+        "tags": { "type": "array" },
+        "linkedJobId": { "type": "string" },
+        "likedByUserIds": { "type": "array" },
+        "commentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUserId", "authorName", "authorHeadline", "authorRole", "authorVerified", "postType", "bodyEn", "tags", "likedByUserIds", "commentCount", "createdAt", "updatedAt"]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "Comment on a career feed post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorUserId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHeadline": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorUserId", "authorName", "authorHeadline", "text", "createdAt"]
+    },
+    "NetworkConnection": {
+      "title": "NetworkConnection",
+      "description": "User professional peer connection or followed verified company",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["PERSON", "COMPANY"] },
+        "targetName": { "type": "string" },
+        "targetSubtitle": { "type": "string" },
+        "targetLocation": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONNECTED", "FOLLOWING"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetId", "targetType", "targetName", "targetSubtitle", "targetLocation", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -339,6 +417,22 @@
     "/users/{userId}/saved_alerts/{alertId}": {
       "schema": { "$ref": "#/entities/SavedJobAlert" },
       "description": "Custom saved job alerts"
+    },
+    "/users/{userId}/connections/{targetId}": {
+      "schema": { "$ref": "#/entities/NetworkConnection" },
+      "description": "LinkedIn-style peer connections and followed verified companies"
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfessionalProfile" },
+      "description": "Zero-PII discoverable Bangladesh professional directory"
+    },
+    "/career_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CareerPost" },
+      "description": "LinkedIn-style career feed posts and hiring updates"
+    },
+    "/career_posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Comments on career feed posts"
     },
     "/companies/{companyId}": {
       "schema": { "$ref": "#/entities/Company" },

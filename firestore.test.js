@@ -384,3 +384,105 @@ test("Law 3 & Law 4: Cross-company isolation, Contact Privacy Shield, & E2EE cip
     })
   );
 });
+
+test("LinkedIn Hybrid Network: public_profiles (zero PII), career_posts, comments, & peer endorsements", async () => {
+  const seekerDb = testEnv.authenticatedContext(SEEKER_UID).firestore();
+  const peerDb = testEnv.authenticatedContext(OTHER_SEEKER_UID).firestore();
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const ts = pastDate(3000);
+
+  // Unauthenticated blocked from career_posts and public_profiles
+  await assertFails(unauth.collection("career_posts").get());
+  await assertFails(unauth.collection("public_profiles").get());
+
+  // Seeker publishes own public profile (zero PII allowed)
+  await assertSucceeds(
+    seekerDb.collection("public_profiles").doc(SEEKER_UID).set({
+      userId: SEEKER_UID,
+      fullNameEn: "Nusrat Jahan",
+      fullNameBn: "নুসরাত জাহান",
+      headlineEn: "Android Engineer | Kotlin & Jetpack Compose",
+      headlineBn: "অ্যান্ড্রয়েড ইঞ্জিনিয়ার",
+      currentCompany: "Padma Tech",
+      division: "Dhaka",
+      district: "Dhaka",
+      thanaArea: "Mirpur",
+      highestEducation: "BACHELORS",
+      totalExperienceMonths: 18,
+      skills: ["Kotlin", "Compose"],
+      badgeTitles: ["Software Logic"],
+      openToWork: true,
+      endorsementCount: 0,
+      verifiedMember: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Peer cannot overwrite seeker's headline, CAN endorse (+1 only)
+  await assertFails(
+    peerDb.collection("public_profiles").doc(SEEKER_UID).update({
+      headlineEn: "Hacked",
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertSucceeds(
+    peerDb.collection("public_profiles").doc(SEEKER_UID).update({
+      endorsementCount: 1,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Career post creation, like, and comment
+  await assertSucceeds(
+    seekerDb.collection("career_posts").doc("post_1").set({
+      authorUserId: SEEKER_UID,
+      authorName: "Nusrat Jahan",
+      authorHeadline: "Android Engineer",
+      authorRole: "SEEKER",
+      authorVerified: true,
+      postType: "CAREER_TIP",
+      bodyEn: "Always verify company Trade License before sharing personal documents!",
+      bodyBn: "ব্যক্তিগত নথি দেওয়ার আগে কোম্পানির ট্রেড লাইসেন্স যাচাই করুন!",
+      tags: ["BangladeshCareers", "Trust"],
+      likedByUserIds: [],
+      commentCount: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    peerDb.collection("career_posts").doc("post_1").update({
+      likedByUserIds: [OTHER_SEEKER_UID],
+      commentCount: 1,
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertSucceeds(
+    peerDb.collection("career_posts").doc("post_1").collection("comments").doc("c1").set({
+      postId: "post_1",
+      authorUserId: OTHER_SEEKER_UID,
+      authorName: "Tariq Hasan",
+      authorHeadline: "Product Designer",
+      text: "Great advice for fresh graduates in Dhaka!",
+      createdAt: pastDate(400),
+    })
+  );
+
+  // Connections are owner-only
+  await assertSucceeds(
+    seekerDb.collection("users").doc(SEEKER_UID).collection("connections").doc(OTHER_SEEKER_UID).set({
+      userId: SEEKER_UID,
+      targetId: OTHER_SEEKER_UID,
+      targetType: "PERSON",
+      targetName: "Tariq Hasan",
+      targetSubtitle: "Product Designer",
+      targetLocation: "Banani, Dhaka",
+      status: "CONNECTED",
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    peerDb.collection("users").doc(SEEKER_UID).collection("connections").doc(OTHER_SEEKER_UID).get()
+  );
+});

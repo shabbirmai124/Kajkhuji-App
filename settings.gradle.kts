@@ -29,4 +29,4 @@ dependencyResolutionManagement {
 rootProject.name = "KajKhuji"
 
 include(":shared")
-include(":androidApp")
+include(":app")
