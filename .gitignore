@@ -19,5 +19,6 @@ firebase-adminsdk*.json
 .DS_Store
 Thumbs.db
 *.log
+*-debug.log
 *.hprof
 hs_err_pid*

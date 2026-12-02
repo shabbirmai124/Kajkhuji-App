@@ -1,0 +1,8 @@
+{
+  "name": "KajKhuji",
+  "description": "Bangladesh's high-trust bilingual job portal, applicant tracking system (ATS), and career ecosystem enforcing numeric salary transparency, verified employers, live 6-stage tracking, privacy shield, and true E2EE messaging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user account and E2EE public key registry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["SEEKER", "EMPLOYER", "SUPER_ADMIN"] },
+        "displayNameEn": { "type": "string" },
+        "displayNameBn": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["BN", "EN"] },
+        "publicIdentityKey": { "type": "string" },
+        "publicSigningKey": { "type": "string" },
+        "encryptedKeyBackupBlob": { "type": "string" },
+        "keyBackupSalt": { "type": "string" },
+        "banned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "ServerTimestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "ServerTimestamp" }
+      },
+      "required": ["userId", "role", "displayNameEn", "preferredLanguage", "banned", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document (BD phone, email, PIN verification flag)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "securityPinConfigured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "phoneNumber", "email", "securityPinConfigured", "createdAt", "updatedAt"]
+    },
+    "UserDeviceSession": {
+      "title": "UserDeviceSession",
+      "description": "Active device login record for remote revocation",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "platform": { "type": "string" },
+        "revoked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deviceName", "platform", "revoked", "createdAt", "updatedAt"]
+    },
+    "SeekerProfile": {
+      "title": "SeekerProfile",
+      "description": "Job seeker bilingual profile (Corporate CV import or Mass-Market visual builder)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullNameEn": { "type": "string" },
+        "fullNameBn": { "type": "string" },
+        "profileMode": { "type": "string", "enum": ["CORPORATE_TECH", "MASS_MARKET"] },
+        "division": { "type": "string" },
+        "district": { "type": "string" },
+        "thanaArea": { "type": "string" },
+        "highestEducation": { "type": "string" },
+        "institutionName": { "type": "string" },
+        "cgpaOrGrade": { "type": "string" },
+        "totalExperienceMonths": { "type": "integer" },
+        "expectedSalaryMinBdt": { "type": "integer" },
+        "skills": { "type": "array" },
+        "portfolioUrl": { "type": "string" },
+        "cvSummaryText": { "type": "string" },
+        "cvFileName": { "type": "string" },
+        "completenessPercent": { "type": "integer" },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullNameEn", "profileMode", "division", "district", "thanaArea", "highestEducation", "totalExperienceMonths", "expectedSalaryMinBdt", "skills", "completenessPercent", "discoverable", "createdAt", "updatedAt"]
+    },
+    "EarnedSkillBadge": {
+      "title": "EarnedSkillBadge",
+      "description": "Verified 5-minute skill quiz badge and cooldown record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "skillSlug": { "type": "string" },
+        "badgeTitleEn": { "type": "string" },
+        "badgeTitleBn": { "type": "string" },
+        "scorePercent": { "type": "integer" },
+        "passed": { "type": "boolean" },
+        "cooldownUntilEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "skillSlug", "badgeTitleEn", "badgeTitleBn", "scorePercent", "passed", "cooldownUntilEpochMs", "createdAt", "updatedAt"]
+    },
+    "SavedJobAlert": {
+      "title": "SavedJobAlert",
+      "description": "Custom instant job alert search filter saved by seeker",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "keyword": { "type": "string" },
+        "district": { "type": "string" },
+        "thanaArea": { "type": "string" },
+        "category": { "type": "string" },
+        "minSalaryBdt": { "type": "integer" },
+        "fresherOnly": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "label", "category", "minSalaryBdt", "fresherOnly", "createdAt", "updatedAt"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Verified employer entity with legal Trade License / e-TIN proof",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "companyNameEn": { "type": "string" },
+        "companyNameBn": { "type": "string" },
+        "slug": { "type": "string" },
+        "industry": { "type": "string" },
+        "companySize": { "type": "string" },
+        "division": { "type": "string" },
+        "district": { "type": "string" },
+        "thanaArea": { "type": "string" },
+        "streetAddress": { "type": "string" },
+        "contactPersonName": { "type": "string" },
+        "tradeLicenseNumber": { "type": "string" },
+        "etinNumber": { "type": "string" },
+        "licenseDocName": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING_REVIEW", "VERIFIED_BADGE", "REJECTED", "SUSPENDED"] },
+        "rejectionReason": { "type": "string" },
+        "hrResponseRatePercent": { "type": "integer" },
+        "hrLastActiveEpochMs": { "type": "integer" },
+        "proPlanActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "companyNameEn", "companyNameBn", "slug", "industry", "companySize", "division", "district", "thanaArea", "streetAddress", "contactPersonName", "tradeLicenseNumber", "verificationStatus", "hrResponseRatePercent", "hrLastActiveEpochMs", "proPlanActive", "createdAt", "updatedAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Job circular enforcing numeric BDT/USD salary bounds, verified employer check, and ghost-job rule",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string" },
+        "companyId": { "type": "string" },
+        "companyNameEn": { "type": "string" },
+        "companyNameBn": { "type": "string" },
+        "companyVerified": { "type": "boolean" },
+        "hrResponseRatePercent": { "type": "integer" },
+        "sourceType": { "type": "string", "enum": ["DIRECT_EMPLOYER", "GOVT_BANK_CIRCULAR"] },
+        "titleEn": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "slug": { "type": "string" },
+        "category": { "type": "string" },
+        "workplaceType": { "type": "string" },
+        "employmentType": { "type": "string" },
+        "division": { "type": "string" },
+        "district": { "type": "string" },
+        "thanaArea": { "type": "string" },
+        "salaryMinBdt": { "type": "integer" },
+        "salaryMaxBdt": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["BDT", "USD"] },
+        "salaryPeriod": { "type": "string", "enum": ["MONTHLY", "DAILY", "HOURLY"] },
+        "minExperienceMonths": { "type": "integer" },
+        "fresherFriendly": { "type": "boolean" },
+        "vacancies": { "type": "integer" },
+        "descriptionEn": { "type": "string" },
+        "descriptionBn": { "type": "string" },
+        "requiredSkills": { "type": "array" },
+        "screeningQuestions": { "type": "array" },
+        "circularReferenceNo": { "type": "string" },
+        "officialPortalUrl": { "type": "string" },
+        "ageLimit": { "type": "string" },
+        "applicationFeeBdt": { "type": "integer" },
+        "featuredBoosted": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["DRAFT", "PENDING_APPROVAL", "PUBLISHED", "PAUSED_GHOST_RULE", "CLOSED", "EXPIRED"] },
+        "deadlineEpochMs": { "type": "integer" },
+        "unreadAppliedAgeDays": { "type": "integer" },
+        "scamReportCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "companyId", "companyNameEn", "companyNameBn", "companyVerified", "hrResponseRatePercent", "sourceType", "titleEn", "titleBn", "slug", "category", "workplaceType", "employmentType", "division", "district", "thanaArea", "salaryMinBdt", "salaryMaxBdt", "currency", "salaryPeriod", "minExperienceMonths", "fresherFriendly", "vacancies", "descriptionEn", "descriptionBn", "requiredSkills", "screeningQuestions", "featuredBoosted", "status", "deadlineEpochMs", "unreadAppliedAgeDays", "scamReportCount", "createdAt", "updatedAt"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Job application enforcing 6-stage tracking and Contact Privacy Shield",
+      "type": "object",
+      "properties": {
+        "jobId": { "type": "string" },
+        "jobTitleEn": { "type": "string" },
+        "jobTitleBn": { "type": "string" },
+        "companyId": { "type": "string" },
+        "companyNameEn": { "type": "string" },
+        "companyNameBn": { "type": "string" },
+        "companyVerified": { "type": "boolean" },
+        "employerUserId": { "type": "string" },
+        "seekerUserId": { "type": "string" },
+        "candidateNameEn": { "type": "string" },
+        "candidateNameBn": { "type": "string" },
+        "candidateDistrict": { "type": "string" },
+        "candidateThana": { "type": "string" },
+        "candidateEducation": { "type": "string" },
+        "candidateExperienceMonths": { "type": "integer" },
+        "candidateSkills": { "type": "array" },
+        "candidateBadgeTitles": { "type": "array" },
+        "candidateCvSummary": { "type": "string" },
+        "candidatePhoneMasked": { "type": "string" },
+        "candidateEmailMasked": { "type": "string" },
+        "candidatePhoneUnlocked": { "type": "string" },
+        "candidateEmailUnlocked": { "type": "string" },
+        "candidatePublicKey": { "type": "string" },
+        "employerPublicKey": { "type": "string" },
+        "screeningAnswers": { "type": "array" },
+        "matchScore": { "type": "integer" },
+        "currentStage": { "type": "string", "enum": ["APPLIED", "CV_VIEWED", "SHORTLISTED", "INTERVIEW_SCHEDULED", "OFFERED", "REJECTED"] },
+        "politeRejectionReason": { "type": "string" },
+        "contactUnlocked": { "type": "boolean" },
+        "interviewType": { "type": "string" },
+        "interviewScheduledAtIso": { "type": "string" },
+        "interviewLocation": { "type": "string" },
+        "candidateConfirmed": { "type": "boolean" },
+        "hrInternalNote": { "type": "string" },
+        "hrStarRating": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jobId", "jobTitleEn", "jobTitleBn", "companyId", "companyNameEn", "companyNameBn", "companyVerified", "employerUserId", "seekerUserId", "candidateNameEn", "candidateDistrict", "candidateThana", "candidateEducation", "candidateExperienceMonths", "candidateSkills", "candidateBadgeTitles", "candidateCvSummary", "candidatePhoneMasked", "candidateEmailMasked", "candidatePhoneUnlocked", "candidateEmailUnlocked", "screeningAnswers", "matchScore", "currentStage", "contactUnlocked", "candidateConfirmed", "hrStarRating", "createdAt", "updatedAt"]
+    },
+    "ApplicationTimelineLog": {
+      "title": "ApplicationTimelineLog",
+      "description": "Immutable stage change timeline entry",
+      "type": "object",
+      "properties": {
+        "seekerUserId": { "type": "string" },
+        "employerUserId": { "type": "string" },
+        "oldStage": { "type": "string" },
+        "newStage": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "noteEn": { "type": "string" },
+        "noteBn": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seekerUserId", "employerUserId", "newStage", "actorRole", "noteEn", "noteBn", "createdAt"]
+    },
+    "EncryptedMessage": {
+      "title": "EncryptedMessage",
+      "description": "True E2EE post-shortlist message storing zero plaintext",
+      "type": "object",
+      "properties": {
+        "seekerUserId": { "type": "string" },
+        "employerUserId": { "type": "string" },
+        "senderUserId": { "type": "string" },
+        "ciphertextBase64": { "type": "string" },
+        "ivNonceBase64": { "type": "string" },
+        "senderPublicKeyBase64": { "type": "string" },
+        "signatureBase64": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seekerUserId", "employerUserId", "senderUserId", "ciphertextBase64", "ivNonceBase64", "senderPublicKeyBase64", "signatureBase64", "read", "createdAt"]
+    },
+    "ScamReport": {
+      "title": "ScamReport",
+      "description": "User-submitted scam or illegal fee demand report",
+      "type": "object",
+      "properties": {
+        "jobId": { "type": "string" },
+        "jobTitleEn": { "type": "string" },
+        "companyNameEn": { "type": "string" },
+        "reporterUserId": { "type": "string" },
+        "reasonCode": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "JOB_FROZEN", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jobId", "jobTitleEn", "companyNameEn", "reporterUserId", "reasonCode", "details", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "B2B Job Boost / Pro Plan transaction and invoice record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "companyId": { "type": "string" },
+        "jobId": { "type": "string" },
+        "productType": { "type": "string" },
+        "gateway": { "type": "string" },
+        "amountBdt": { "type": "integer" },
+        "status": { "type": "string", "enum": ["INITIATED", "VALIDATED_SUCCESS", "RISK_HOLD", "FAILED", "CANCELLED", "REFUNDED"] },
+        "tranId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "companyId", "productType", "gateway", "amountBdt", "status", "tranId", "invoiceNumber", "createdAt", "updatedAt"]
+    },
+    "SecurityAuditLog": {
+      "title": "SecurityAuditLog",
+      "description": "Append-only security and administrative audit trail",
+      "type": "object",
+      "properties": {
+        "actorUserId": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUserId", "actorRole", "action", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User account and public E2EE keys"
+    },
+    "/users/{userId}/private_info/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated user PII"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserDeviceSession" },
+      "description": "Active logged-in device registry"
+    },
+    "/users/{userId}/seeker_profile/{docId}": {
+      "schema": { "$ref": "#/entities/SeekerProfile" },
+      "description": "Seeker bilingual career profile"
+    },
+    "/users/{userId}/skill_badges/{badgeId}": {
+      "schema": { "$ref": "#/entities/EarnedSkillBadge" },
+      "description": "Verified skill badges and quiz cooldowns"
+    },
+    "/users/{userId}/saved_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SavedJobAlert" },
+      "description": "Custom saved job alerts"
+    },
+    "/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Verified and pending employer companies"
+    },
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/Job" },
+      "description": "Published employer jobs and Govt/Bank circulars"
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/Application" },
+      "description": "Candidate applications with 6-stage lifecycle and privacy shield"
+    },
+    "/applications/{applicationId}/timeline/{logId}": {
+      "schema": { "$ref": "#/entities/ApplicationTimelineLog" },
+      "description": "Immutable stage history logs"
+    },
+    "/applications/{applicationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/EncryptedMessage" },
+      "description": "Post-shortlist E2EE ciphertext messages"
+    },
+    "/scam_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ScamReport" },
+      "description": "Scam and illegal fee reports"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "B2B payment and VAT invoice records"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityAuditLog" },
+      "description": "Immutable append-only security audit trail"
+    }
+  }
+}

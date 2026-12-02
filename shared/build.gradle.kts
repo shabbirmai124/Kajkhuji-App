@@ -24,8 +24,6 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.ktor.client.logging)
-            implementation(libs.cryptography.core)
-            implementation(libs.cryptography.provider.optimal)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -35,11 +33,9 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutines.android)
-            implementation(libs.cryptography.provider.jdk)
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
-            implementation(libs.cryptography.provider.jdk)
         }
     }
 }
