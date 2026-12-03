@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kajkhujibd.app.data.quiz.SkillQuizBank
 import com.kajkhujibd.app.data.remote.ApplicationDoc
+import com.kajkhujibd.app.data.remote.SavedAlertDoc
 import com.kajkhujibd.app.data.remote.SkillBadgeDoc
 import com.kajkhujibd.app.ui.components.ApplicationStageProgressTracker
 import com.kajkhujibd.app.ui.components.KajKhujiEmptyState
@@ -78,7 +79,8 @@ fun ApplicationsAndQuizScreen(
     language: AppLanguage,
     dataSaver: Boolean,
     viewModel: KajKhujiViewModel,
-    onOpenE2eeChat: (ApplicationDoc) -> Unit
+    onOpenE2eeChat: (ApplicationDoc) -> Unit,
+    onApplyAlert: (SavedAlertDoc) -> Unit = {}
 ) {
     val appsState by viewModel.seekerApplications.collectAsStateWithLifecycle()
     val badgesState by viewModel.skillBadges.collectAsStateWithLifecycle()
@@ -209,7 +211,9 @@ fun ApplicationsAndQuizScreen(
                         }
                     } else {
                         items(offlineCirculars, key = { it.jobId }) { circ ->
+                            var expanded by remember(circ.jobId) { mutableStateOf(false) }
                             Surface(
+                                onClick = { expanded = !expanded },
                                 color = MaterialTheme.colorScheme.surface,
                                 shape = MaterialTheme.shapes.medium,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -219,16 +223,34 @@ fun ApplicationsAndQuizScreen(
                                     modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = language.t(circ.titleEn, circ.titleBn.ifBlank { circ.titleEn }),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "${language.t(circ.companyNameEn, circ.companyNameBn)} • ${circ.thanaArea}, ${circ.district}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = language.t(circ.titleEn, circ.titleBn.ifBlank { circ.titleEn }),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "${language.t(circ.companyNameEn, circ.companyNameBn)} • ${circ.thanaArea}, ${circ.district}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.removeOfflineCircular(circ.jobId) },
+                                            modifier = Modifier.testTag("remove_offline_${circ.jobId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Delete,
+                                                contentDescription = language.t("Remove offline circular", "অফলাইন সার্কুলার মুছুন"),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                     SalaryPill(
                                         minAmount = circ.salaryMinBdt,
                                         maxAmount = circ.salaryMaxBdt,
@@ -236,10 +258,34 @@ fun ApplicationsAndQuizScreen(
                                         period = circ.salaryPeriod,
                                         language = language
                                     )
+                                    if (circ.circularReferenceNo.isNotBlank()) {
+                                        Text(
+                                            text = "Ref: ${circ.circularReferenceNo}",
+                                            fontFamily = JetBrainsMonoFamily,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BengalEmerald
+                                        )
+                                    }
                                     Text(
                                         text = language.t(circ.descriptionEn, circ.descriptionBn.ifBlank { circ.descriptionEn }),
                                         style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 4
+                                        maxLines = if (expanded) Int.MAX_VALUE else 3
+                                    )
+                                    if (expanded && circ.officialPortalUrl.isNotBlank()) {
+                                        Text(
+                                            text = "${language.t("Official Portal", "অফিশিয়াল পোর্টাল")}: ${circ.officialPortalUrl}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = language.t(
+                                            if (expanded) "Tap to collapse" else "Tap to read full offline circular",
+                                            if (expanded) "সংক্ষিপ্ত করুন" else "সম্পূর্ণ সার্কুলার পড়তে ট্যাপ করুন"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
@@ -258,28 +304,50 @@ fun ApplicationsAndQuizScreen(
                             )
                         }
                     }
-                    items(alerts, key = { it.id }) { alert ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    if (alerts.isEmpty()) {
+                        item {
+                            Text(
+                                text = language.t(
+                                    "Open Filters on the Jobs tab and tap 'Save Alert' to receive instant matches.",
+                                    "চাকরি ট্যাবে ফিল্টার খুলে 'অ্যালার্ট সেভ' ট্যাপ করে কাস্টম অ্যালার্ট তৈরি করুন।"
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        items(alerts, key = { it.id }) { alert ->
+                            Surface(
+                                onClick = { onApplyAlert(alert) },
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = MaterialTheme.shapes.medium,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("saved_alert_${alert.id}")
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(alert.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "${alert.category} • ${alert.district.ifBlank { "All BD" }} • Min ৳${alert.minSalaryBdt}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = { viewModel.deleteAlert(alert.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = language.t("Delete alert", "অ্যালার্ট মুছুন"))
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(alert.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "${alert.category} • ${alert.district.ifBlank { "All BD" }} • Min ৳${alert.minSalaryBdt}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = language.t("Tap to view matching live jobs →", "মিল থাকা চাকরি দেখতে ট্যাপ করুন →"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BengalEmerald,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.deleteAlert(alert.id) }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = language.t("Delete alert", "অ্যালার্ট মুছুন"))
+                                    }
                                 }
                             }
                         }
@@ -428,6 +496,30 @@ private fun SeekerApplicationTrackerCard(
             }
 
             PrivacyShieldBanner(contactUnlocked = application.contactUnlocked, language = language)
+
+            // Allow candidate to release verified Phone & Email to HR immediately upon Shortlist (even before interview invite)
+            if (application.contactUnlocked &&
+                application.candidatePhoneUnlocked.isBlank() &&
+                application.interviewScheduledAtIso.isBlank() &&
+                application.currentStage != ApplicationStage.REJECTED.name
+            ) {
+                OutlinedButton(
+                    onClick = onConfirmInterview,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("release_contact_${application.id}")
+                ) {
+                    Icon(Icons.Filled.CheckCircle, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        language.t(
+                            "Release Verified Phone & Email to Shortlisted HR",
+                            "শর্টলিস্টেড এইচআর-এর সাথে ফোন ও ইমেইল শেয়ার করুন"
+                        )
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

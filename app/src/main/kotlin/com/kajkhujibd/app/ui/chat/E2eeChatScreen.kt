@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -38,10 +40,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -77,6 +83,14 @@ fun E2eeChatScreen(
 
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val timeFormatter = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
 
     val peerTitle = if (application.seekerUserId == viewModel.currentUserId) {
         language.t(application.companyNameEn, application.companyNameBn.ifBlank { application.companyNameEn })
@@ -167,8 +181,8 @@ fun E2eeChatScreen(
                             val text = draft.trim()
                             if (text.isNotBlank() && !sending) {
                                 sending = true
-                                viewModel.sendE2eeMessage(application, text) {
-                                    draft = ""
+                                viewModel.sendE2eeMessage(application, text) { success ->
+                                    if (success) draft = ""
                                     sending = false
                                 }
                             }
@@ -178,10 +192,17 @@ fun E2eeChatScreen(
                             .size(50.dp)
                             .testTag("e2ee_send_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = language.t("Send encrypted message", "এনক্রিপ্টেড মেসেজ পাঠান")
-                        )
+                        if (sending) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = language.t("Send encrypted message", "এনক্রিপ্টেড মেসেজ পাঠান")
+                            )
+                        }
                     }
                 }
             }
@@ -254,6 +275,7 @@ fun E2eeChatScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 14.dp),
@@ -316,11 +338,14 @@ fun E2eeChatScreen(
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Spacer(Modifier.height(4.dp))
+                                    val formattedTime = msg.createdAt?.toDate()?.let { date ->
+                                        timeFormatter.format(Date(date.time))
+                                    } ?: language.t("Just now", "এইমাত্র")
                                     Text(
-                                        text = "AES-256-GCM • E2EE",
+                                        text = "$formattedTime • AES-256-GCM",
                                         fontFamily = JetBrainsMonoFamily,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isMine) Color.White.copy(alpha = 0.75f)
+                                        color = if (isMine) Color.White.copy(alpha = 0.78f)
                                         else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

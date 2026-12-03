@@ -166,7 +166,7 @@ fun EmployerAtsPipelinePanel(
                                 if (job.status == "PUBLISHED") {
                                     OutlinedButton(
                                         onClick = { viewModel.triggerGhostJobAudit(job, 15) },
-                                        modifier = Modifier.height(42.dp)
+                                        modifier = Modifier.height(48.dp)
                                     ) {
                                         Icon(Icons.Filled.GppBad, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
@@ -272,7 +272,11 @@ fun EmployerAtsPipelinePanel(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = if (app.contactUnlocked) app.candidatePhoneUnlocked else app.candidatePhoneMasked,
+                                        text = when {
+                                            app.contactUnlocked && app.candidatePhoneUnlocked.isNotBlank() -> app.candidatePhoneUnlocked
+                                            app.contactUnlocked -> language.t("E2EE Unlocked • Pending Release", "চ্যাট চালু • নম্বর অপেক্ষমাণ")
+                                            else -> app.candidatePhoneMasked
+                                        },
                                         fontFamily = JetBrainsMonoFamily,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -385,7 +389,7 @@ private fun CandidateAtsDetailPane(
 
                 PrivacyShieldBanner(contactUnlocked = application.contactUnlocked, language = language)
 
-                // Contact Information (Masked vs Unlocked)
+                // Contact Information (Masked vs Unlocked vs Pending Candidate Release)
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     shape = MaterialTheme.shapes.small,
@@ -393,10 +397,20 @@ private fun CandidateAtsDetailPane(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = if (application.contactUnlocked) {
-                                "Phone: ${application.candidatePhoneUnlocked}\nEmail: ${application.candidateEmailUnlocked}"
-                            } else {
-                                "Phone: ${application.candidatePhoneMasked} (Masked)\nEmail: ${application.candidateEmailMasked} (Masked)"
+                            text = when {
+                                application.contactUnlocked &&
+                                    (application.candidatePhoneUnlocked.isNotBlank() || application.candidateEmailUnlocked.isNotBlank()) -> {
+                                    "Phone: ${application.candidatePhoneUnlocked.ifBlank { application.candidatePhoneMasked }}\nEmail: ${application.candidateEmailUnlocked.ifBlank { application.candidateEmailMasked }}"
+                                }
+                                application.contactUnlocked -> {
+                                    language.t(
+                                        "Shortlisted ✓ — E2EE Chat is live now.\nDirect Phone/Email will appear once candidate taps Confirm/Release.",
+                                        "শর্টলিস্টেড ✓ — এনক্রিপ্টেড চ্যাট চালু হয়েছে।\nপ্রার্থী কনফার্ম করলেই সরাসরি ফোন ও ইমেইল দেখা যাবে।"
+                                    )
+                                }
+                                else -> {
+                                    "Phone: ${application.candidatePhoneMasked} (Masked)\nEmail: ${application.candidateEmailMasked} (Masked)"
+                                }
                             },
                             fontFamily = JetBrainsMonoFamily,
                             style = MaterialTheme.typography.bodySmall
@@ -431,61 +445,95 @@ private fun CandidateAtsDetailPane(
             }
         }
 
-        // 1-Click ATS Stage Actions
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { viewModel.updateApplicantStage(application, ApplicationStage.SHORTLISTED) },
-                colors = ButtonDefaults.buttonColors(containerColor = BengalEmerald),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("ats_shortlist_button")
-            ) {
-                Icon(Icons.Filled.CheckCircle, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(language.t("Shortlist", "শর্টলিস্ট"))
-            }
-            OutlinedButton(
-                onClick = { showInterviewDialog = true },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("ats_interview_button")
-            ) {
-                Icon(Icons.Filled.CalendarMonth, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(language.t("Interview", "ইন্টারভিউ"))
-            }
-        }
+        // 1-Click ATS Stage Actions (Respects immutable terminal stages OFFERED / REJECTED)
+        val isTerminalStage = application.currentStage == ApplicationStage.OFFERED.name ||
+            application.currentStage == ApplicationStage.REJECTED.name
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { viewModel.updateApplicantStage(application, ApplicationStage.OFFERED) },
-                colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
+        if (isTerminalStage) {
+            Surface(
+                color = if (application.currentStage == ApplicationStage.OFFERED.name) {
+                    VerifiedGreen.copy(alpha = 0.14f)
+                } else {
+                    ScamCrimson.copy(alpha = 0.12f)
+                },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(language.t("Extend Offer", "অফার পাঠান"))
+                Text(
+                    text = if (application.currentStage == ApplicationStage.OFFERED.name) {
+                        language.t(
+                            "Offer Extended — Final stage locked for audit integrity.",
+                            "অফার প্রদান সম্পন্ন — অডিট সুরক্ষার জন্য ধাপটি চূড়ান্ত হয়েছে।"
+                        )
+                    } else {
+                        language.t(
+                            "Application Closed (${application.politeRejectionReason.ifBlank { "Declined" }}) — Final stage locked.",
+                            "আবেদন সমাপ্ত (${application.politeRejectionReason.ifBlank { "প্রত্যাখ্যাত" }}) — ধাপটি চূড়ান্ত।"
+                        )
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (application.currentStage == ApplicationStage.OFFERED.name) VerifiedGreen else ScamCrimson,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
-            OutlinedButton(
-                onClick = { showRejectDialog = true },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = ScamCrimson),
-                border = BorderStroke(1.dp, ScamCrimson.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("ats_reject_button")
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Filled.Close, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(language.t("Polite Decline", "বিনীত প্রত্যাখ্যান"))
+                Button(
+                    onClick = { viewModel.updateApplicantStage(application, ApplicationStage.SHORTLISTED) },
+                    enabled = application.currentStage != ApplicationStage.SHORTLISTED.name,
+                    colors = ButtonDefaults.buttonColors(containerColor = BengalEmerald),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("ats_shortlist_button")
+                ) {
+                    Icon(Icons.Filled.CheckCircle, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(language.t("Shortlist", "শর্টলিস্ট"))
+                }
+                OutlinedButton(
+                    onClick = { showInterviewDialog = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("ats_interview_button")
+                ) {
+                    Icon(Icons.Filled.CalendarMonth, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(language.t("Interview", "ইন্টারভিউ"))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { viewModel.updateApplicantStage(application, ApplicationStage.OFFERED) },
+                    colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Text(language.t("Extend Offer", "অফার পাঠান"))
+                }
+                OutlinedButton(
+                    onClick = { showRejectDialog = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ScamCrimson),
+                    border = BorderStroke(1.dp, ScamCrimson.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("ats_reject_button")
+                ) {
+                    Icon(Icons.Filled.Close, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(language.t("Polite Decline", "বিনীত প্রত্যাখ্যান"))
+                }
             }
         }
 

@@ -61,6 +61,7 @@ import com.kajkhujibd.app.viewmodel.KajKhujiViewModel
 import com.kajkhujibd.app.viewmodel.UiState
 import com.kajkhujibd.shared.i18n.AppLanguage
 import com.kajkhujibd.shared.model.CompanyVerificationStatus
+import com.kajkhujibd.shared.model.JobStatus
 
 @Composable
 fun SuperAdminScreen(
@@ -263,7 +264,7 @@ fun SuperAdminScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(44.dp)
+                                            .height(48.dp)
                                             .testTag("admin_approve_${company.id}")
                                     ) {
                                         Icon(Icons.Filled.VerifiedUser, null)
@@ -281,9 +282,101 @@ fun SuperAdminScreen(
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = ScamCrimson),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(44.dp)
+                                            .height(48.dp)
                                     ) {
                                         Text(language.t("Reject", "বাতিল"))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Job Circular Moderation & 14-Day Ghost-Job Enforcement Queue
+                    item {
+                        HorizontalDivider()
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = language.t(
+                                "Job Circular Moderation & Ghost Audit (${jobs.size})",
+                                "চাকরির বিজ্ঞাপন মডারেশন ও অডিট (${jobs.size})"
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    items(jobs, key = { "admin_job_${it.id}" }) { job ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = MaterialTheme.shapes.large,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = language.t(job.titleEn, job.titleBn.ifBlank { job.titleEn }),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = job.status,
+                                        fontFamily = JetBrainsMonoFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = when (job.status) {
+                                            JobStatus.PUBLISHED.name -> VerifiedGreen
+                                            JobStatus.PENDING_APPROVAL.name -> TerracottaGold
+                                            else -> ScamCrimson
+                                        }
+                                    )
+                                }
+                                Text(
+                                    text = "${job.companyNameEn} • ${job.thanaArea}, ${job.district} • ${formatBdtAmount(job.salaryMinBdt)}–${formatBdtAmount(job.salaryMaxBdt)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (job.status != JobStatus.PUBLISHED.name) {
+                                        Button(
+                                            onClick = { viewModel.adminUpdateJobStatus(job.id, JobStatus.PUBLISHED) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .testTag("admin_publish_job_${job.id}")
+                                        ) {
+                                            Text(language.t("Publish", "প্রকাশ করুন"))
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = { viewModel.triggerGhostJobAudit(job, 15) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                        ) {
+                                            Text(language.t("14d Ghost Pause", "১৪-দিন পজ"))
+                                        }
+                                    }
+                                    if (job.status != JobStatus.CLOSED.name) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.adminUpdateJobStatus(job.id, JobStatus.CLOSED) },
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ScamCrimson),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .testTag("admin_close_job_${job.id}")
+                                        ) {
+                                            Text(language.t("Close Job", "বন্ধ করুন"))
+                                        }
                                     }
                                 }
                             }
@@ -325,7 +418,9 @@ fun SuperAdminScreen(
                                         Button(
                                             onClick = { viewModel.adminResolveScam(report, freezeJob = true) },
                                             colors = ButtonDefaults.buttonColors(containerColor = ScamCrimson),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
                                         ) {
                                             Icon(Icons.Filled.GppBad, null)
                                             Spacer(Modifier.width(4.dp))
@@ -333,7 +428,9 @@ fun SuperAdminScreen(
                                         }
                                         OutlinedButton(
                                             onClick = { viewModel.adminResolveScam(report, freezeJob = false) },
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
                                         ) {
                                             Text(language.t("Dismiss", "খারিজ"))
                                         }
@@ -370,7 +467,9 @@ fun SuperAdminScreen(
                                     Button(
                                         onClick = { viewModel.adminSettlePayment(pay, "VALIDATED_SUCCESS") },
                                         colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
                                     ) {
                                         Icon(Icons.Filled.CheckCircle, null)
                                         Spacer(Modifier.width(4.dp))
@@ -378,7 +477,9 @@ fun SuperAdminScreen(
                                     }
                                     OutlinedButton(
                                         onClick = { viewModel.adminSettlePayment(pay, "RISK_HOLD") },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
                                     ) {
                                         Text(language.t("Risk Hold", "হোল্ড"))
                                     }
@@ -528,6 +629,35 @@ private fun GovtCircularCmsForm(
 
         Button(
             onClick = {
+                when {
+                    titleEn.trim().length < 3 -> {
+                        viewModel.showToast(
+                            language.t(
+                                "Enter a circular title (min 3 characters).",
+                                "কমপক্ষে ৩ অক্ষরের সার্কুলার শিরোনাম লিখুন।"
+                            )
+                        )
+                        return@Button
+                    }
+                    orgEn.trim().length < 2 -> {
+                        viewModel.showToast(
+                            language.t(
+                                "Enter Ministry / Bank / Organization name.",
+                                "মন্ত্রণালয় বা ব্যাংকের নাম লিখুন।"
+                            )
+                        )
+                        return@Button
+                    }
+                    descEn.trim().length < 10 -> {
+                        viewModel.showToast(
+                            language.t(
+                                "Enter circular details (min 10 characters).",
+                                "কমপক্ষে ১০ অক্ষরের সার্কুলারের বিবরণ লিখুন।"
+                            )
+                        )
+                        return@Button
+                    }
+                }
                 viewModel.adminPublishGovtCircular(
                     titleEn = titleEn.trim(),
                     titleBn = titleBn.trim().ifBlank { titleEn.trim() },

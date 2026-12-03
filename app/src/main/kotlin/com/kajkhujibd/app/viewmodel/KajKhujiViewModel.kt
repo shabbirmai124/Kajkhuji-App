@@ -342,11 +342,35 @@ class KajKhujiViewModel(
         }
     }
 
+    fun removeOfflineCircular(jobId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dao = offlineDb?.savedCircularDao() ?: return@launch
+            dao.deleteById(jobId)
+            _toastMessage.value = "Removed circular from offline storage."
+        }
+    }
+
+    fun applySavedAlert(alert: SavedAlertDoc) {
+        _filterState.value = JobFilterState(
+            query = alert.keyword,
+            tab = if (alert.fresherOnly) "FRESHER" else "RECOMMENDED",
+            district = alert.district,
+            thanaArea = alert.thanaArea,
+            category = alert.category.ifBlank { "ALL" },
+            minSalaryBdt = alert.minSalaryBdt
+        )
+        showToast("Applied alert: ${alert.label}")
+    }
+
     // --- Seeker Actions ---
 
     fun saveProfile(profile: SeekerProfileDoc, phone: String = "", securityPin: String = "") {
         viewModelScope.launch {
-            val res = repository.saveSeekerProfile(profile)
+            val earnedBadges = (skillBadges.value as? UiState.Success)?.data
+                ?.filter { it.passed }
+                ?.map { it.badgeTitleEn }
+                .orEmpty()
+            val res = repository.saveSeekerProfile(profile, earnedBadges)
             if (res.isFailure) {
                 showToast(res.exceptionOrNull()?.localizedMessage ?: "Failed to save profile")
                 return@launch
@@ -382,6 +406,30 @@ class KajKhujiViewModel(
                 }
             }
             showToast("Profile & security settings saved.")
+        }
+    }
+
+    fun restoreE2eeKeyWithPin(pin: String, onRestored: () -> Unit = {}) {
+        val account = (userAccount.value as? UiState.Success)?.data
+        val blob = account?.encryptedKeyBackupBlob.orEmpty()
+        val salt = account?.keyBackupSalt.orEmpty()
+        val pubKey = account?.publicIdentityKey.orEmpty()
+        if (blob.isBlank() || salt.isBlank()) {
+            showToast("No cloud PIN key backup found on this account yet.")
+            return
+        }
+        viewModelScope.launch {
+            val restoredPrivate = withContext(Dispatchers.Default) {
+                E2eeCryptoManager.unwrapPrivateKeyWithPin(blob, salt, pin.trim())
+            }
+            if (restoredPrivate.isNullOrBlank()) {
+                showToast("Incorrect 6-digit PIN — could not decrypt E2EE key backup.")
+            } else {
+                val effectivePub = pubKey.ifBlank { prefs.value.e2eePublicKeyBase64 }
+                secureStore.saveE2eeKeys(restoredPrivate, effectivePub)
+                showToast("E2EE private key restored securely on this device!")
+                onRestored()
+            }
         }
     }
 
@@ -762,31 +810,48 @@ class KajKhujiViewModel(
         )
     }
 
-    fun sendE2eeMessage(application: ApplicationDoc, plaintext: String, onSent: () -> Unit = {}) {
+    fun sendE2eeMessage(
+        application: ApplicationDoc,
+        plaintext: String,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
         val text = plaintext.trim()
-        if (text.isBlank()) return
+        if (text.isBlank()) {
+            onComplete(false)
+            return
+        }
         viewModelScope.launch {
-            val myPriv = prefs.value.e2eePrivateKeyBase64
-            val myPub = prefs.value.e2eePublicKeyBase64
-            val peerPub = if (application.seekerUserId == currentUserId) {
-                application.employerPublicKey
-            } else {
-                application.candidatePublicKey
-            }
-            val payload = withContext(Dispatchers.Default) {
-                E2eeCryptoManager.encryptMessage(
-                    plaintext = text,
-                    myPrivateKeyBase64 = myPriv,
-                    myPublicKeyBase64 = myPub,
-                    peerPublicKeyBase64 = peerPub,
-                    conversationId = application.id
+            try {
+                val myPriv = prefs.value.e2eePrivateKeyBase64
+                val myPub = prefs.value.e2eePublicKeyBase64
+                val peerPub = if (application.seekerUserId == currentUserId) {
+                    application.employerPublicKey
+                } else {
+                    application.candidatePublicKey
+                }
+                val payload = withContext(Dispatchers.Default) {
+                    E2eeCryptoManager.encryptMessage(
+                        plaintext = text,
+                        myPrivateKeyBase64 = myPriv,
+                        myPublicKeyBase64 = myPub,
+                        peerPublicKeyBase64 = peerPub,
+                        conversationId = application.id
+                    )
+                }
+                val res = repository.sendEncryptedMessage(application, payload)
+                res.fold(
+                    onSuccess = { onComplete(true) },
+                    onFailure = {
+                        showToast(it.localizedMessage ?: "Encrypted message failed")
+                        onComplete(false)
+                    }
                 )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast(e.localizedMessage ?: "Encryption failed")
+                onComplete(false)
             }
-            val res = repository.sendEncryptedMessage(application, payload)
-            res.fold(
-                onSuccess = { onSent() },
-                onFailure = { showToast(it.localizedMessage ?: "Encrypted message failed") }
-            )
         }
     }
 
@@ -914,6 +979,16 @@ class KajKhujiViewModel(
     fun toggleLikePost(post: CareerPostDoc) {
         viewModelScope.launch {
             repository.toggleLikeCareerPost(post)
+        }
+    }
+
+    fun deleteCareerPost(postId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteCareerPost(postId)
+            res.fold(
+                onSuccess = { showToast("Post removed from Career Feed.") },
+                onFailure = { showToast(it.localizedMessage ?: "Could not delete post") }
+            )
         }
     }
 

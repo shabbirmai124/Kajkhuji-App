@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,6 +151,7 @@ fun KajKhujiTopBar(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .height(36.dp)
                         .testTag("role_switcher_button")
                 ) {
@@ -218,7 +220,8 @@ fun KajKhujiTopBar(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
-                    .padding(start = 6.dp)
+                    .padding(start = 4.dp)
+                    .minimumInteractiveComponentSize()
                     .height(36.dp)
                     .testTag("topbar_language_toggle")
             ) {

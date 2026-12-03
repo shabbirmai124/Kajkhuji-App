@@ -176,8 +176,22 @@ private fun KajKhujiAuthenticatedShell(
         prefs.activeRole
     }
 
+    val seekerAppsState by viewModel.seekerApplications.collectAsStateWithLifecycle()
+    val employerAppsState by viewModel.employerApplications.collectAsStateWithLifecycle()
+
     var seekerTab by remember { mutableIntStateOf(0) } // 0 = Jobs, 1 = Feed, 2 = Network, 3 = Tracker, 4 = Profile
-    var activeChatApplication by remember { mutableStateOf<ApplicationDoc?>(null) }
+    var activeChatApplicationId by remember { mutableStateOf<String?>(null) }
+    var activeChatFallback by remember { mutableStateOf<ApplicationDoc?>(null) }
+    var pendingJobId by remember { mutableStateOf<String?>(null) }
+
+    val liveChatApplication = remember(activeChatApplicationId, seekerAppsState, employerAppsState, activeChatFallback) {
+        val targetId = activeChatApplicationId ?: return@remember null
+        val seekerApps = (seekerAppsState as? com.kajkhujibd.app.viewmodel.UiState.Success)?.data.orEmpty()
+        val employerApps = (employerAppsState as? com.kajkhujibd.app.viewmodel.UiState.Success)?.data.orEmpty()
+        seekerApps.firstOrNull { it.id == targetId }
+            ?: employerApps.firstOrNull { it.id == targetId }
+            ?: activeChatFallback?.takeIf { it.id == targetId }
+    }
 
     LaunchedEffect(toastMessage) {
         val msg = toastMessage
@@ -187,12 +201,15 @@ private fun KajKhujiAuthenticatedShell(
         }
     }
 
-    if (activeChatApplication != null) {
+    if (liveChatApplication != null) {
         E2eeChatScreen(
-            application = activeChatApplication!!,
+            application = liveChatApplication,
             language = language,
             viewModel = viewModel,
-            onBack = { activeChatApplication = null }
+            onBack = {
+                activeChatApplicationId = null
+                activeChatFallback = null
+            }
         )
         return
     }
@@ -287,13 +304,19 @@ private fun KajKhujiAuthenticatedShell(
                                 0 -> JobDiscoveryScreen(
                                     language = language,
                                     dataSaver = prefs.dataSaverMode,
-                                    viewModel = viewModel
+                                    viewModel = viewModel,
+                                    initialJobId = pendingJobId,
+                                    onConsumedInitialJobId = { pendingJobId = null }
                                 )
                                 1 -> CareerFeedScreen(
                                     language = language,
                                     dataSaver = prefs.dataSaverMode,
                                     viewModel = viewModel,
-                                    onExploreJobs = { seekerTab = 0 }
+                                    onExploreJobs = { seekerTab = 0 },
+                                    onOpenLinkedJob = { jobId ->
+                                        pendingJobId = jobId
+                                        seekerTab = 0
+                                    }
                                 )
                                 2 -> ProfessionalNetworkScreen(
                                     language = language,
@@ -310,7 +333,14 @@ private fun KajKhujiAuthenticatedShell(
                                     language = language,
                                     dataSaver = prefs.dataSaverMode,
                                     viewModel = viewModel,
-                                    onOpenE2eeChat = { app -> activeChatApplication = app }
+                                    onOpenE2eeChat = { app ->
+                                        activeChatFallback = app
+                                        activeChatApplicationId = app.id
+                                    },
+                                    onApplyAlert = { alert ->
+                                        viewModel.applySavedAlert(alert)
+                                        seekerTab = 0
+                                    }
                                 )
                                 else -> SeekerProfileScreen(
                                     language = language,
@@ -322,7 +352,10 @@ private fun KajKhujiAuthenticatedShell(
                             EmployerWorkspaceScreen(
                                 language = language,
                                 viewModel = viewModel,
-                                onOpenE2eeChat = { app -> activeChatApplication = app }
+                                onOpenE2eeChat = { app ->
+                                    activeChatFallback = app
+                                    activeChatApplicationId = app.id
+                                }
                             )
                         }
                         UserRole.SUPER_ADMIN -> {

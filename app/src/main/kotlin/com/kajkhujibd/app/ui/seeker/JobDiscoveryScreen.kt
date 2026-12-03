@@ -1,9 +1,15 @@
 package com.kajkhujibd.app.ui.seeker
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -54,6 +60,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,8 +103,11 @@ import kotlin.math.roundToInt
 fun JobDiscoveryScreen(
     language: AppLanguage,
     dataSaver: Boolean,
-    viewModel: KajKhujiViewModel
+    viewModel: KajKhujiViewModel,
+    initialJobId: String? = null,
+    onConsumedInitialJobId: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val jobsState by viewModel.publishedJobs.collectAsStateWithLifecycle()
     val profileState by viewModel.seekerProfile.collectAsStateWithLifecycle()
     val appsState by viewModel.seekerApplications.collectAsStateWithLifecycle()
@@ -112,6 +122,23 @@ fun JobDiscoveryScreen(
 
     var selectedJob by remember { mutableStateOf<JobDoc?>(null) }
     var showFilters by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        viewModel.saveCustomAlert("")
+    }
+
+    LaunchedEffect(initialJobId, jobsState) {
+        if (!initialJobId.isNullOrBlank() && jobsState is UiState.Success) {
+            val match = (jobsState as UiState.Success<List<JobDoc>>).data
+                .firstOrNull { it.id == initialJobId }
+            if (match != null) {
+                selectedJob = match
+            }
+            onConsumedInitialJobId()
+        }
+    }
 
     if (selectedJob != null) {
         val job = selectedJob!!
@@ -307,7 +334,18 @@ fun JobDiscoveryScreen(
                                     Text(language.t("Reset", "রিসেট"))
                                 }
                                 Button(
-                                    onClick = { viewModel.saveCustomAlert("") },
+                                    onClick = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            ) != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            viewModel.saveCustomAlert("")
+                                        }
+                                    },
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)

@@ -203,18 +203,20 @@ private fun EmployerPostJobWizard(
         return
     }
 
-    val selectedCompany = companies.firstOrNull {
+    val defaultCompany = companies.firstOrNull {
         it.verificationStatus == CompanyVerificationStatus.VERIFIED_BADGE.name
     } ?: companies.first()
+    var selectedCompanyId by remember(companies) { mutableStateOf(defaultCompany.id) }
+    val selectedCompany = companies.firstOrNull { it.id == selectedCompanyId } ?: defaultCompany
 
     var titleEn by remember { mutableStateOf("") }
     var titleBn by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(JobCategory.IT_ENGINEERING.name) }
     var workplace by remember { mutableStateOf(WorkplaceType.ON_SITE.name) }
     var employment by remember { mutableStateOf(EmploymentType.FULL_TIME.name) }
-    var division by remember { mutableStateOf(selectedCompany.division.ifBlank { "Dhaka" }) }
-    var district by remember { mutableStateOf(selectedCompany.district.ifBlank { "Dhaka" }) }
-    var thana by remember { mutableStateOf(selectedCompany.thanaArea.ifBlank { "Banani" }) }
+    var division by remember(selectedCompany.id) { mutableStateOf(selectedCompany.division.ifBlank { "Dhaka" }) }
+    var district by remember(selectedCompany.id) { mutableStateOf(selectedCompany.district.ifBlank { "Dhaka" }) }
+    var thana by remember(selectedCompany.id) { mutableStateOf(selectedCompany.thanaArea.ifBlank { "Banani" }) }
     var salaryMin by remember { mutableStateOf("25000") }
     var salaryMax by remember { mutableStateOf("40000") }
     var currency by remember { mutableStateOf("BDT") }
@@ -238,6 +240,18 @@ private fun EmployerPostJobWizard(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (companies.size > 1) {
+            Text(
+                text = language.t("Posting As Company", "কোন কোম্পানির অধীনে পোস্ট করবেন"),
+                style = MaterialTheme.typography.labelLarge
+            )
+            HorizontalChipBar(
+                items = companies.map { it.id to it.companyNameEn },
+                selectedKey = selectedCompany.id,
+                onSelected = { selectedCompanyId = it }
+            )
+        }
+
         // Active Company Banner
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -332,7 +346,9 @@ private fun EmployerPostJobWizard(
                                 skillsCsv = draft.suggestedSkills.joinToString(", ")
                                 viewModel.resetJdDraftState()
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
                         ) {
                             Text(language.t("Apply AI Draft (${draft.titleEn} / ${draft.titleBn})", "এআই ড্রাফট প্রয়োগ করুন"))
                         }
@@ -533,14 +549,45 @@ private fun EmployerPostJobWizard(
 
         Button(
             onClick = {
+                val cleanTitle = titleEn.trim()
+                val cleanDesc = descEn.trim()
                 val minVal = salaryMin.toIntOrNull() ?: 0
                 val maxVal = salaryMax.toIntOrNull() ?: 0
+                when {
+                    cleanTitle.length < 3 -> {
+                        viewModel.showToast(
+                            language.t(
+                                "Enter a job title (at least 3 characters).",
+                                "কমপক্ষে ৩ অক্ষরের পদের নাম লিখুন।"
+                            )
+                        )
+                        return@Button
+                    }
+                    cleanDesc.length < 10 -> {
+                        viewModel.showToast(
+                            language.t(
+                                "Enter a job description (at least 10 characters).",
+                                "কমপক্ষে ১০ অক্ষরের কাজের বিবরণ লিখুন।"
+                            )
+                        )
+                        return@Button
+                    }
+                    minVal <= 0 || maxVal < minVal -> {
+                        viewModel.showToast(
+                            language.t(
+                                "Law 1: Enter valid numeric min & max salary bounds.",
+                                "নীতিমালা ১: সঠিক সর্বনিম্ন ও সর্বোচ্চ বেতন সংখ্যা লিখুন।"
+                            )
+                        )
+                        return@Button
+                    }
+                }
                 val skillsList = skillsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
                 val questions = listOf(q1, q2, q3).map { it.trim() }.filter { it.isNotBlank() }
                 viewModel.createJob(
                     company = selectedCompany,
-                    titleEn = titleEn.trim(),
-                    titleBn = titleBn.trim().ifBlank { titleEn.trim() },
+                    titleEn = cleanTitle,
+                    titleBn = titleBn.trim().ifBlank { cleanTitle },
                     category = category,
                     workplaceType = workplace,
                     employmentType = employment,
@@ -554,8 +601,8 @@ private fun EmployerPostJobWizard(
                     minExperienceMonths = minExpMonths.toIntOrNull() ?: 0,
                     fresherFriendly = fresherFriendly,
                     vacancies = vacancies.toIntOrNull() ?: 1,
-                    descriptionEn = descEn.trim(),
-                    descriptionBn = descBn.trim().ifBlank { descEn.trim() },
+                    descriptionEn = cleanDesc,
+                    descriptionBn = descBn.trim().ifBlank { cleanDesc },
                     requiredSkills = skillsList,
                     screeningQuestions = questions,
                     deadlineDays = (deadlineDays.toIntOrNull() ?: 30).coerceIn(1, 45),
@@ -687,7 +734,11 @@ private fun CompanyVerificationAndBillingPanel(
             }
 
             // Self-Serve Urgent Boost & Employer Pro Billing (Zero Card/PIN Entry)
-            val activeCompany = companies.first()
+            var billingCompanyId by remember(companies) { mutableStateOf(companies.first().id) }
+            val activeCompany = companies.firstOrNull { it.id == billingCompanyId } ?: companies.first()
+            var boostJobId by remember(jobs) { mutableStateOf(jobs.firstOrNull()?.id.orEmpty()) }
+            val selectedBoostJob = jobs.firstOrNull { it.id == boostJobId } ?: jobs.firstOrNull()
+
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.large,
@@ -718,6 +769,28 @@ private fun CompanyVerificationAndBillingPanel(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (companies.size > 1) {
+                        Text(
+                            text = language.t("Company for Billing", "বিলিং কোম্পানি"),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        HorizontalChipBar(
+                            items = companies.map { it.id to it.companyNameEn },
+                            selectedKey = activeCompany.id,
+                            onSelected = { billingCompanyId = it }
+                        )
+                    }
+                    if (jobs.isNotEmpty()) {
+                        Text(
+                            text = language.t("Select Job Circular to Boost", "বুস্ট করার জন্য চাকরি নির্বাচন করুন"),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        HorizontalChipBar(
+                            items = jobs.map { it.id to it.titleEn.take(26) },
+                            selectedKey = selectedBoostJob?.id.orEmpty(),
+                            onSelected = { boostJobId = it }
+                        )
+                    }
                     HorizontalChipBar(
                         items = PaymentGateway.entries.map {
                             it.name to if (language == AppLanguage.BN) it.labelBn else it.labelEn
@@ -728,12 +801,21 @@ private fun CompanyVerificationAndBillingPanel(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                viewModel.initiatePayment(
-                                    companyId = activeCompany.id,
-                                    jobId = jobs.firstOrNull()?.id,
-                                    productType = PaymentProductType.JOB_BOOST_7_DAYS,
-                                    gateway = selectedGateway
-                                )
+                                if (selectedBoostJob == null) {
+                                    viewModel.showToast(
+                                        language.t(
+                                            "Post a job circular first before boosting.",
+                                            "বুস্ট করার আগে একটি চাকরির বিজ্ঞাপন পোস্ট করুন।"
+                                        )
+                                    )
+                                } else {
+                                    viewModel.initiatePayment(
+                                        companyId = activeCompany.id,
+                                        jobId = selectedBoostJob.id,
+                                        productType = PaymentProductType.JOB_BOOST_7_DAYS,
+                                        gateway = selectedGateway
+                                    )
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = TerracottaGold),
                             modifier = Modifier
@@ -913,6 +995,44 @@ private fun CompanyVerificationAndBillingPanel(
                 }
                 Button(
                     onClick = {
+                        when {
+                            nameEn.trim().length < 2 -> {
+                                viewModel.showToast(
+                                    language.t(
+                                        "Enter legal business name (at least 2 characters).",
+                                        "কমপক্ষে ২ অক্ষরের কোম্পানির নাম লিখুন।"
+                                    )
+                                )
+                                return@Button
+                            }
+                            street.trim().length < 5 -> {
+                                viewModel.showToast(
+                                    language.t(
+                                        "Enter physical office street address (at least 5 characters).",
+                                        "অফিসের পূর্ণ ঠিকানা (কমপক্ষে ৫ অক্ষর) লিখুন।"
+                                    )
+                                )
+                                return@Button
+                            }
+                            contactPerson.trim().length < 2 -> {
+                                viewModel.showToast(
+                                    language.t(
+                                        "Enter official HR contact person name.",
+                                        "দায়িত্বপ্রাপ্ত এইচআর কর্মকর্তার নাম লিখুন।"
+                                    )
+                                )
+                                return@Button
+                            }
+                            tradeLicense.trim().length < 5 && etin.trim().length != 12 -> {
+                                viewModel.showToast(
+                                    language.t(
+                                        "Enter a valid Trade License number or 12-digit NBR e-TIN.",
+                                        "সঠিক ট্রেড লাইসেন্স নম্বর অথবা ১২-ডিজিটের ই-টিন লিখুন।"
+                                    )
+                                )
+                                return@Button
+                            }
+                        }
                         viewModel.registerCompany(
                             nameEn = nameEn.trim(),
                             nameBn = nameBn.trim().ifBlank { nameEn.trim() },

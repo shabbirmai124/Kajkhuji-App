@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.QuestionAnswer
@@ -97,7 +98,8 @@ fun CareerFeedScreen(
     language: AppLanguage,
     dataSaver: Boolean,
     viewModel: KajKhujiViewModel,
-    onExploreJobs: () -> Unit = {}
+    onExploreJobs: () -> Unit = {},
+    onOpenLinkedJob: (String) -> Unit = {}
 ) {
     val postsState by viewModel.careerPosts.collectAsStateWithLifecycle()
     val profileState by viewModel.seekerProfile.collectAsStateWithLifecycle()
@@ -112,6 +114,7 @@ fun CareerFeedScreen(
     var showComposer by remember { mutableStateOf(false) }
     var composerInitialType by remember { mutableStateOf("CAREER_TIP") }
     var activeCommentsPost by remember { mutableStateOf<CareerPostDoc?>(null) }
+    var postPendingDelete by remember { mutableStateOf<CareerPostDoc?>(null) }
 
     val displayName = myProfile?.fullNameEn?.ifBlank { null } ?: language.t("KajKhuji Member", "কাজখুঁজি সদস্য")
     val initials = remember(displayName) {
@@ -174,7 +177,7 @@ fun CareerFeedScreen(
                                 shape = RoundedCornerShape(999.dp),
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
                                 modifier = Modifier
-                                    .height(36.dp)
+                                    .height(48.dp)
                                     .testTag("feed_live_jobs_pill")
                             ) {
                                 Row(
@@ -393,10 +396,18 @@ fun CareerFeedScreen(
                         CareerPostCard(
                             post = post,
                             currentUserId = viewModel.currentUserId,
+                            canDelete = post.authorUserId == viewModel.currentUserId || viewModel.isAdmin,
                             language = language,
                             onToggleLike = { viewModel.toggleLikePost(post) },
                             onOpenComments = { activeCommentsPost = post },
-                            onExploreJobs = onExploreJobs
+                            onDeletePost = { postPendingDelete = post },
+                            onExploreJobs = {
+                                if (post.linkedJobId.isNotBlank()) {
+                                    onOpenLinkedJob(post.linkedJobId)
+                                } else {
+                                    onExploreJobs()
+                                }
+                            }
                         )
                     }
                 }
@@ -434,6 +445,39 @@ fun CareerFeedScreen(
             onDismiss = { activeCommentsPost = null }
         )
     }
+
+    // Delete Post Confirmation Dialog
+    if (postPendingDelete != null) {
+        val target = postPendingDelete!!
+        AlertDialog(
+            onDismissRequest = { postPendingDelete = null },
+            title = { Text(language.t("Delete Career Post?", "পোস্টটি মুছে ফেলবেন?")) },
+            text = {
+                Text(
+                    language.t(
+                        "This post will be permanently removed from the KajKhuji Career Feed.",
+                        "এই পোস্টটি কাজখুঁজি ক্যারিয়ার ফিড থেকে স্থায়ীভাবে মুছে ফেলা হবে।"
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteCareerPost(target.id)
+                        postPendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(language.t("Delete", "মুছে ফেলুন"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { postPendingDelete = null }) {
+                    Text(language.t("Cancel", "বাতিল"))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -447,7 +491,7 @@ private fun QuickPostActionChip(
         onClick = onClick,
         color = Color.Transparent,
         shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.height(44.dp)
+        modifier = Modifier.height(48.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp),
@@ -475,9 +519,11 @@ private fun QuickPostActionChip(
 private fun CareerPostCard(
     post: CareerPostDoc,
     currentUserId: String,
+    canDelete: Boolean,
     language: AppLanguage,
     onToggleLike: () -> Unit,
     onOpenComments: () -> Unit,
+    onDeletePost: () -> Unit,
     onExploreJobs: () -> Unit
 ) {
     val isLiked = currentUserId in post.likedByUserIds
@@ -570,17 +616,34 @@ private fun CareerPostCard(
                     )
                 }
 
-                Surface(
-                    color = typeColor.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(999.dp)
-                ) {
-                    Text(
-                        text = typeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = typeColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        color = typeColor.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = typeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = typeColor,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (canDelete) {
+                        IconButton(
+                            onClick = onDeletePost,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("delete_post_${post.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = language.t("Delete post", "পোস্ট মুছুন"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -665,7 +728,7 @@ private fun CareerPostCard(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("like_post_${post.id}")
                 ) {
                     Row(
@@ -694,7 +757,7 @@ private fun CareerPostCard(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("comment_post_${post.id}")
                 ) {
                     Row(

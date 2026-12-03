@@ -268,13 +268,17 @@ class KajKhujiRepository(
         )
     }
 
-    suspend fun saveSeekerProfile(profile: SeekerProfileDoc): Result<Unit> {
+    suspend fun saveSeekerProfile(
+        profile: SeekerProfileDoc,
+        earnedBadgeTitles: List<String> = emptyList()
+    ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "users/$uid/seeker_profile/main"
         return try {
             val docRef = db.collection("users").document(uid).collection("seeker_profile").document("main")
             val exists = docRef.get().await().exists()
             val cleanedSkills = profile.skills.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(25)
+            val cleanedBadges = earnedBadgeTitles.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(10)
             val completeness = computeProfileCompleteness(profile, cleanedSkills)
             val fields = mutableMapOf<String, Any>(
                 "fullNameEn" to profile.fullNameEn.trim().ifBlank { "KajKhuji Candidate" }.take(120),
@@ -308,13 +312,17 @@ class KajKhujiRepository(
                 docRef.set(fields).await()
             }
 
-            // Sync LinkedIn-style zero-PII public professional card if discoverable
+            // Sync or remove LinkedIn-style zero-PII public professional card based on discoverability
+            val pubRef = db.collection("public_profiles").document(uid)
+            val pubSnap = pubRef.get().await()
             if (profile.discoverable) {
-                val pubRef = db.collection("public_profiles").document(uid)
-                val pubExists = pubRef.get().await().exists()
                 val headlineDefault = profile.headlineEn.trim().ifBlank {
                     cleanedSkills.take(3).joinToString(" • ").ifBlank { "KajKhuji Professional • Bangladesh" }
                 }.take(140)
+                val existingBadges = (pubSnap.get("badgeTitles") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    .orEmpty()
+                val mergedBadges = (cleanedBadges + existingBadges).distinct().take(10)
                 val pubFields = mutableMapOf<String, Any>(
                     "fullNameEn" to profile.fullNameEn.trim().ifBlank { "KajKhuji Member" }.take(120),
                     "fullNameBn" to profile.fullNameBn.trim().take(120),
@@ -327,12 +335,12 @@ class KajKhujiRepository(
                     "highestEducation" to profile.highestEducation,
                     "totalExperienceMonths" to profile.totalExperienceMonths.coerceIn(0, 600),
                     "skills" to cleanedSkills,
-                    "badgeTitles" to emptyList<String>(),
+                    "badgeTitles" to mergedBadges,
                     "openToWork" to profile.openToWork,
                     "verifiedMember" to true,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                if (pubExists) {
+                if (pubSnap.exists()) {
                     pubRef.update(pubFields).await()
                 } else {
                     pubFields["userId"] = uid
@@ -340,6 +348,8 @@ class KajKhujiRepository(
                     pubFields["createdAt"] = FieldValue.serverTimestamp()
                     pubRef.set(pubFields).await()
                 }
+            } else if (pubSnap.exists()) {
+                pubRef.delete().await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -408,6 +418,25 @@ class KajKhujiRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+            }
+            // Mirror newly earned verified badge onto public professional directory card if active
+            if (passed) {
+                runCatching {
+                    val pubRef = db.collection("public_profiles").document(uid)
+                    val pubSnap = pubRef.get().await()
+                    if (pubSnap.exists()) {
+                        val existing = (pubSnap.get("badgeTitles") as? List<*>)
+                            ?.mapNotNull { it as? String }
+                            .orEmpty()
+                        val updatedBadges = (existing + titleEn.trim().take(120)).distinct().take(10)
+                        pubRef.update(
+                            mapOf(
+                                "badgeTitles" to updatedBadges,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -517,10 +546,20 @@ class KajKhujiRepository(
         licenseDocName: String
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (companyNameEn.trim().length < 2) {
+            return Result.failure(IllegalArgumentException("Company name must be at least 2 characters."))
+        }
+        if (streetAddress.trim().length < 5) {
+            return Result.failure(IllegalArgumentException("Full office street address (min 5 characters) is required."))
+        }
+        if (contactPersonName.trim().length < 2) {
+            return Result.failure(IllegalArgumentException("Authorized HR contact person name is required."))
+        }
         val tlCheck = BangladeshValidators.validateTradeLicenseOrEtin(tradeLicenseNumber, etinNumber)
         if (!tlCheck.isValid) {
             return Result.failure(IllegalArgumentException(tlCheck.errorEn ?: "Valid Trade License or e-TIN required"))
         }
+        val effectiveTradeLicense = tradeLicenseNumber.trim().ifBlank { "ETIN-${etinNumber.trim()}" }.take(80)
         val companyId = "comp_" + UUID.randomUUID().toString().replace("-", "").take(12)
         val path = "companies/$companyId"
         return try {
@@ -536,7 +575,7 @@ class KajKhujiRepository(
                 "thanaArea" to thanaArea.trim().take(80),
                 "streetAddress" to streetAddress.trim().take(300),
                 "contactPersonName" to contactPersonName.trim().take(120),
-                "tradeLicenseNumber" to tradeLicenseNumber.trim().take(80),
+                "tradeLicenseNumber" to effectiveTradeLicense,
                 "etinNumber" to etinNumber.trim().take(20),
                 "licenseDocName" to licenseDocName.trim().ifBlank { "trade_license.pdf" }.take(160),
                 "verificationStatus" to CompanyVerificationStatus.PENDING_REVIEW.name,
@@ -652,6 +691,12 @@ class KajKhujiRepository(
         deadlineDays: Int
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (titleEn.trim().length < 3) {
+            return Result.failure(IllegalArgumentException("Job title must be at least 3 characters."))
+        }
+        if (descriptionEn.trim().length < 10) {
+            return Result.failure(IllegalArgumentException("Job description must be at least 10 characters."))
+        }
         // Enforce Law 1: Mandatory Numeric Salary
         val salaryCheck = BangladeshValidators.validateMandatorySalary(salaryMinBdt, salaryMaxBdt, titleEn)
         if (!salaryCheck.isValid) {
@@ -731,6 +776,15 @@ class KajKhujiRepository(
         deadlineDays: Int
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (titleEn.trim().length < 3) {
+            return Result.failure(IllegalArgumentException("Circular title must be at least 3 characters."))
+        }
+        if (organizationEn.trim().length < 2) {
+            return Result.failure(IllegalArgumentException("Organization / Ministry name is required."))
+        }
+        if (descriptionEn.trim().length < 10) {
+            return Result.failure(IllegalArgumentException("Circular summary must be at least 10 characters."))
+        }
         val jobId = "govt_" + UUID.randomUUID().toString().replace("-", "").take(12)
         val path = "jobs/$jobId"
         val deadlineMs = System.currentTimeMillis() + deadlineDays.coerceIn(1, 90).toLong() * 86_400_000L
@@ -1072,15 +1126,26 @@ class KajKhujiRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            val activeStage = ApplicationStage.entries.firstOrNull { it.name == application.currentStage }
+                ?: ApplicationStage.SHORTLISTED
+            val isInterviewStage = activeStage == ApplicationStage.INTERVIEW_SCHEDULED
             appendTimelineEntry(
                 applicationId = application.id,
                 seekerUserId = application.seekerUserId,
                 employerUserId = application.employerUserId,
-                oldStage = ApplicationStage.INTERVIEW_SCHEDULED,
-                newStage = ApplicationStage.INTERVIEW_SCHEDULED,
+                oldStage = activeStage,
+                newStage = activeStage,
                 actorRole = UserRole.SEEKER,
-                noteEn = "Candidate confirmed interview attendance & released contact",
-                noteBn = "প্রার্থী ইন্টারভিউ উপস্থিতি নিশ্চিত করেছেন"
+                noteEn = if (isInterviewStage) {
+                    "Candidate confirmed interview attendance & released contact"
+                } else {
+                    "Candidate released verified phone & email to shortlisted HR"
+                },
+                noteBn = if (isInterviewStage) {
+                    "প্রার্থী ইন্টারভিউ উপস্থিতি নিশ্চিত ও যোগাযোগ শেয়ার করেছেন"
+                } else {
+                    "প্রার্থী শর্টলিস্টেড এইচআর-এর সাথে ফোন ও ইমেইল শেয়ার করেছেন"
+                }
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1089,23 +1154,6 @@ class KajKhujiRepository(
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
-    }
-
-    fun observeTimeline(applicationId: String, uid: String): Flow<List<TimelineLogDoc>> = flow {
-        val path = "applications/$applicationId/timeline"
-        emitAll(
-            db.collection("applications").document(applicationId).collection("timeline")
-                .whereEqualTo(
-                    if (isCurrentUserAdmin()) "seekerUserId" else "seekerUserId",
-                    uid
-                )
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(TimelineLogDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.createdAt?.seconds ?: 0L }
-                }
-                .logAndRethrow(uid, OperationType.LIST, path)
-        )
     }
 
     fun observeTimelineForParticipant(application: ApplicationDoc, uid: String): Flow<List<TimelineLogDoc>> = flow {
@@ -1223,6 +1271,13 @@ class KajKhujiRepository(
         val repId = "scam_" + UUID.randomUUID().toString().replace("-", "").take(12)
         val path = "scam_reports/$repId"
         return try {
+            val safeDetails = details.trim().let { raw ->
+                when {
+                    raw.length >= 5 -> raw
+                    raw.isBlank() -> "Reported ($reasonCode): Suspicious job activity"
+                    else -> "Reported ($reasonCode): $raw"
+                }
+            }.take(1000)
             db.collection("scam_reports").document(repId).set(
                 mapOf(
                     "jobId" to job.id,
@@ -1230,7 +1285,7 @@ class KajKhujiRepository(
                     "companyNameEn" to job.companyNameEn.take(160),
                     "reporterUserId" to uid,
                     "reasonCode" to reasonCode.take(80),
-                    "details" to details.trim().ifBlank { "Reported suspicious activity" }.take(1000),
+                    "details" to safeDetails,
                     "status" to "OPEN",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -1875,6 +1930,21 @@ class KajKhujiRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCareerPost(postId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "career_posts/$postId"
+        return try {
+            db.collection("career_posts").document(postId).delete().await()
+            appendAuditLog("CAREER_POST_DELETED", postId, "Removed career feed post $postId", if (isCurrentUserAdmin()) "SUPER_ADMIN" else "SEEKER")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

@@ -558,6 +558,28 @@ private fun PersonDirectoryCard(
                 }
             }
 
+            if (person.badgeTitles.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    person.badgeTitles.take(4).forEach { badgeTitle ->
+                        Surface(
+                            color = TerracottaGold.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "★ $badgeTitle",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TerracottaGold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (person.skills.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -588,7 +610,7 @@ private fun PersonDirectoryCard(
                             onClick = onToggleConnect,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("connect_person_${person.userId}")
                         ) {
                             Icon(Icons.Filled.Check, null, modifier = Modifier.size(18.dp))
@@ -601,7 +623,7 @@ private fun PersonDirectoryCard(
                             colors = ButtonDefaults.buttonColors(containerColor = BengalEmerald),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("connect_person_${person.userId}")
                         ) {
                             Icon(Icons.Filled.PersonAdd, null, modifier = Modifier.size(18.dp))
@@ -614,7 +636,7 @@ private fun PersonDirectoryCard(
                         onClick = onEndorse,
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
                             .testTag("endorse_person_${person.userId}")
                     ) {
                         Icon(Icons.Filled.ThumbUp, null, modifier = Modifier.size(16.dp))
@@ -702,7 +724,7 @@ private fun VerifiedCompanyDirectoryCard(
                         onClick = onToggleFollow,
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
                             .testTag("follow_company_${company.id}")
                     ) {
                         Icon(Icons.Filled.Check, null, modifier = Modifier.size(18.dp))
@@ -715,7 +737,7 @@ private fun VerifiedCompanyDirectoryCard(
                         colors = ButtonDefaults.buttonColors(containerColor = BengalEmerald),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
                             .testTag("follow_company_${company.id}")
                     ) {
                         Text(language.t("+ Follow", "+ ফলো করুন"))
@@ -726,7 +748,7 @@ private fun VerifiedCompanyDirectoryCard(
                     onClick = onViewOpenJobs,
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .height(48.dp)
                         .testTag("company_open_jobs_${company.id}")
                 ) {
                     Icon(Icons.Filled.WorkOutline, null, modifier = Modifier.size(16.dp))
@@ -810,14 +832,14 @@ private fun MyConnectionCard(
                 if (onViewJobsIfCompany != null) {
                     OutlinedButton(
                         onClick = onViewJobsIfCompany,
-                        modifier = Modifier.height(44.dp)
+                        modifier = Modifier.height(48.dp)
                     ) {
                         Text(language.t("Jobs", "চাকরি"))
                     }
                 }
                 OutlinedButton(
                     onClick = onRemove,
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     Text(if (isCompany) language.t("Unfollow", "আনফলো") else language.t("Remove", "সরান"))
                 }

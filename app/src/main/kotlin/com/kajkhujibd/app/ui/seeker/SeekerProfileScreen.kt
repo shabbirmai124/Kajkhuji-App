@@ -26,11 +26,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +49,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,6 +108,11 @@ fun SeekerProfileScreen(
     val connectionsState by viewModel.myConnections.collectAsStateWithLifecycle()
     val badgesState by viewModel.skillBadges.collectAsStateWithLifecycle()
 
+    val userAccountState by viewModel.userAccount.collectAsStateWithLifecycle()
+    val savedAccount = (userAccountState as? UiState.Success)?.data
+    val hasCloudKeyBackup = !savedAccount?.encryptedKeyBackupBlob.isNullOrBlank() &&
+        !savedAccount?.keyBackupSalt.isNullOrBlank()
+
     val savedProfile = (profileState as? UiState.Success)?.data
     val savedPii = (piiState as? UiState.Success)?.data
     val sessions = (sessionsState as? UiState.Success)?.data ?: emptyList()
@@ -118,6 +126,7 @@ fun SeekerProfileScreen(
     var headlineBn by remember { mutableStateOf("") }
     var currentCompany by remember { mutableStateOf("") }
     var openToWork by remember { mutableStateOf(true) }
+    var discoverable by remember { mutableStateOf(true) }
     var division by remember { mutableStateOf("Dhaka") }
     var district by remember { mutableStateOf("Dhaka") }
     var thana by remember { mutableStateOf("Mirpur") }
@@ -126,17 +135,20 @@ fun SeekerProfileScreen(
     var cgpa by remember { mutableStateOf("") }
     var expMonths by remember { mutableStateOf("0") }
     var expectedSalary by remember { mutableStateOf("25000") }
+    var portfolioUrl by remember { mutableStateOf("") }
     var cvSummary by remember { mutableStateOf("") }
     var customSkillInput by remember { mutableStateOf("") }
     val skills = remember { mutableStateListOf<String>() }
 
     var phoneNumber by remember { mutableStateOf("") }
     var securityPin by remember { mutableStateOf("") }
+    var showRestorePinDialog by remember { mutableStateOf(false) }
+    var restorePinInput by remember { mutableStateOf("") }
     var pasteCvText by remember { mutableStateOf("") }
     var initialized by remember { mutableStateOf(false) }
 
     // Protect screen when typing sensitive 6-digit E2EE Security PIN
-    SecureScreenEffect(enabled = securityPin.isNotEmpty())
+    SecureScreenEffect(enabled = securityPin.isNotEmpty() || showRestorePinDialog)
 
     LaunchedEffect(savedProfile, savedPii) {
         if (!initialized && savedProfile != null) {
@@ -146,6 +158,7 @@ fun SeekerProfileScreen(
             headlineBn = savedProfile.headlineBn
             currentCompany = savedProfile.currentCompany
             openToWork = savedProfile.openToWork
+            discoverable = savedProfile.discoverable
             division = savedProfile.division.ifBlank { "Dhaka" }
             district = savedProfile.district.ifBlank { "Dhaka" }
             thana = savedProfile.thanaArea.ifBlank { "Mirpur" }
@@ -154,6 +167,7 @@ fun SeekerProfileScreen(
             cgpa = savedProfile.cgpaOrGrade
             expMonths = savedProfile.totalExperienceMonths.toString()
             expectedSalary = savedProfile.expectedSalaryMinBdt.toString()
+            portfolioUrl = savedProfile.portfolioUrl
             cvSummary = savedProfile.cvSummaryText
             skills.clear()
             skills.addAll(savedProfile.skills)
@@ -522,6 +536,7 @@ fun SeekerProfileScreen(
                                             if (parsed.cgpaOrGrade.isNotBlank()) cgpa = parsed.cgpaOrGrade
                                             if (parsed.highestEducation.isNotBlank()) education = parsed.highestEducation
                                             expMonths = parsed.totalExperienceMonths.toString()
+                                            if (parsed.portfolioUrl.isNotBlank()) portfolioUrl = parsed.portfolioUrl
                                             if (parsed.summary.isNotBlank()) cvSummary = parsed.summary
                                             parsed.skills.forEach { sk ->
                                                 if (sk.isNotBlank() && skills.none { it.equals(sk, ignoreCase = true) }) {
@@ -531,7 +546,9 @@ fun SeekerProfileScreen(
                                             viewModel.resetCvParseState()
                                             builderMode = 0
                                         },
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
                                     ) {
                                         Text(language.t("Apply Extracted Fields to Form", "ফর্মে যুক্ত করুন"))
                                     }
@@ -599,14 +616,14 @@ fun SeekerProfileScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = language.t("#OpenToWork Public Network Badge", "#OpenToWork নেটওয়ার্ক ব্যাজ"),
+                            text = language.t("#OpenToWork Status Badge", "#OpenToWork স্ট্যাটাস ব্যাজ"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = language.t(
-                                "Show your headline & skills in Network directory (phone/email always stay hidden).",
-                                "নেটওয়ার্ক ডিরেক্টরিতে আপনার দক্ষতা দেখান (ফোন ও ইমেইল সর্বদা গোপন থাকে)।"
+                                "Signal verified employers that you are actively open to interviews.",
+                                "ভেরিফাইড নিয়োগকর্তাদের জানান আপনি নতুন চাকরির জন্য প্রস্তুত।"
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -616,6 +633,33 @@ fun SeekerProfileScreen(
                         checked = openToWork,
                         onCheckedChange = { openToWork = it },
                         modifier = Modifier.testTag("profile_open_to_work_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = language.t("Discoverable in Public Network", "পাবলিক নেটওয়ার্ক ডিরেক্টরিতে দেখান"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = language.t(
+                                "Show your zero-PII skills card in Network directory (phone/email always stay hidden).",
+                                "নেটওয়ার্ক ডিরেক্টরিতে আপনার দক্ষতা দেখান (ফোন ও ইমেইল সর্বদা গোপন থাকে)।"
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = discoverable,
+                        onCheckedChange = { discoverable = it },
+                        modifier = Modifier.testTag("profile_discoverable_switch")
                     )
                 }
 
@@ -731,6 +775,16 @@ fun SeekerProfileScreen(
                 }
 
                 OutlinedTextField(
+                    value = portfolioUrl,
+                    onValueChange = { portfolioUrl = it },
+                    label = { Text(language.t("Portfolio / GitHub / LinkedIn URL (Optional)", "পোর্টফোলিও / গিটহাব / লিংকডইন লিংক (ঐচ্ছিক)")) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_portfolio_input")
+                )
+
+                OutlinedTextField(
                     value = cvSummary,
                     onValueChange = { cvSummary = it },
                     label = { Text(language.t("Short Career Summary", "সংক্ষিপ্ত ক্যারিয়ার সারাংশ")) },
@@ -797,6 +851,25 @@ fun SeekerProfileScreen(
                         .testTag("profile_pin_input")
                 )
 
+                if (hasCloudKeyBackup) {
+                    OutlinedButton(
+                        onClick = { showRestorePinDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("restore_e2ee_pin_button")
+                    ) {
+                        Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            language.t(
+                                "Restore E2EE Key from 6-Digit PIN Backup",
+                                "৬-সংখ্যার পিন দিয়ে E2EE কী পুনরুদ্ধার করুন"
+                            )
+                        )
+                    }
+                }
+
                 Button(
                     onClick = {
                         viewModel.saveProfile(
@@ -818,9 +891,10 @@ fun SeekerProfileScreen(
                                 totalExperienceMonths = expMonths.toIntOrNull() ?: 0,
                                 expectedSalaryMinBdt = expectedSalary.toIntOrNull() ?: 25000,
                                 skills = skills.toList(),
+                                portfolioUrl = portfolioUrl.trim(),
                                 cvSummaryText = cvSummary.trim(),
                                 completenessPercent = completeness,
-                                discoverable = true
+                                discoverable = discoverable
                             ),
                             phone = phoneNumber.trim(),
                             securityPin = securityPin.trim()
@@ -895,7 +969,7 @@ fun SeekerProfileScreen(
                             if (!session.revoked) {
                                 OutlinedButton(
                                     onClick = { viewModel.revokeSession(session.id) },
-                                    modifier = Modifier.height(44.dp)
+                                    modifier = Modifier.height(48.dp)
                                 ) {
                                     Text(language.t("Revoke", "লগআউট"))
                                 }
@@ -907,5 +981,67 @@ fun SeekerProfileScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+    }
+
+    if (showRestorePinDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showRestorePinDialog = false
+                restorePinInput = ""
+            },
+            title = {
+                Text(
+                    language.t("Restore E2EE Private Key", "E2EE প্রাইভেট কী পুনরুদ্ধার"),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        language.t(
+                            "Enter the 6-digit PIN you used to encrypt your E2EE backup on your previous device.",
+                            "আগের ডিভাইসে ব্যাকআপ করার সময় যে ৬-সংখ্যার পিন দিয়েছিলেন তা লিখুন।"
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = restorePinInput,
+                        onValueChange = { restorePinInput = it.filter { c -> c.isDigit() }.take(6) },
+                        label = { Text(language.t("6-Digit PIN", "৬-সংখ্যার পিন")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("restore_pin_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.restoreE2eeKeyWithPin(restorePinInput) {
+                            showRestorePinDialog = false
+                            restorePinInput = ""
+                        }
+                    },
+                    enabled = restorePinInput.length == 6,
+                    colors = ButtonDefaults.buttonColors(containerColor = BengalEmerald),
+                    modifier = Modifier.testTag("confirm_restore_pin_button")
+                ) {
+                    Text(language.t("Restore Key", "পুনরুদ্ধার করুন"))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRestorePinDialog = false
+                        restorePinInput = ""
+                    }
+                ) {
+                    Text(language.t("Cancel", "বাতিল"))
+                }
+            }
+        )
     }
 }
